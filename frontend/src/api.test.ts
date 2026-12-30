@@ -1,6 +1,6 @@
-import { calculate } from './api'
+import { calculate, type CalculationRequest } from './api'
 
-const request = { operation: 'add' as const, operands: [2, 3] }
+const request: CalculationRequest = { operands: [2, 3], operators: ['add'] }
 const never = new AbortController().signal
 
 function mockFetch(implementation: () => Promise<Response>) {
@@ -11,13 +11,16 @@ function mockFetch(implementation: () => Promise<Response>) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('posts the request and returns the result', async () => {
+test.each<[string, CalculationRequest]>([
+  ['/api/v1/evaluate', request],
+  ['/api/v1/calculate', { operation: 'sqrt', operands: [9] }],
+])('posts to %s and returns the result', async (expectedUrl, request) => {
   const mock = mockFetch(async () => Response.json({ result: 5 }))
 
   await expect(calculate(request, never)).resolves.toBe(5)
 
   const [url, init] = mock.mock.calls[0]!
-  expect(url).toBe('/api/v1/calculate')
+  expect(url).toBe(expectedUrl)
   expect(init?.method).toBe('POST')
   expect(JSON.parse(String(init?.body))).toEqual(request)
 })

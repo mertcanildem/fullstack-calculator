@@ -62,6 +62,7 @@ body {
 
 .expression {
   color: var(--ink-soft);
+  direction: rtl; /* a long expression loses its start, not its end */
 }
 
 .error {

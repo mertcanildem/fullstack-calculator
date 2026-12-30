@@ -6,10 +6,18 @@ export type BinaryOperation =
   | 'power'
   | 'percentage'
 
-export interface CalculationRequest {
-  operation: BinaryOperation | 'sqrt'
+/** An infix expression: 2 + 3 × 4 is [2, 3, 4] with ['add', 'multiply'] between them. */
+export interface Expression {
   operands: number[]
+  operators: BinaryOperation[]
 }
+
+export interface SquareRoot {
+  operation: 'sqrt'
+  operands: [number]
+}
+
+export type CalculationRequest = Expression | SquareRoot
 
 const TIMEOUT_MS = 8000
 const UNREACHABLE = 'Cannot reach the calculator service. Try again.'
@@ -19,10 +27,11 @@ export async function calculate(
   request: CalculationRequest,
   signal: AbortSignal,
 ): Promise<number> {
+  const url = 'operators' in request ? '/api/v1/evaluate' : '/api/v1/calculate'
   let response: Response
   let body: unknown
   try {
-    response = await fetch('/api/v1/calculate', {
+    response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),

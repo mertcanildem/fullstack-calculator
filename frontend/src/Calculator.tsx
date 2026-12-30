@@ -26,7 +26,9 @@ export function Calculator() {
     <main className="calculator">
       <h1 className="visually-hidden">Calculator</h1>
       <section className="screen" aria-label="Display" aria-busy={state.pending !== null}>
-        <p className="expression">{expressionText(state)}</p>
+        <p className="expression">
+          <bdi dir="ltr">{expressionText(state)}</bdi>
+        </p>
         <output className="value" data-long={display.length > 11 || undefined}>
           {display}
         </output>

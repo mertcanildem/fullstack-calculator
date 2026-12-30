@@ -45,6 +45,21 @@ describe('typing', () => {
     expect(displayText(backspace(press('5n')))).toBe('0')
   })
 
+  test('backspace undoes a whole expression', () => {
+    let state = press('8/2+5')
+    const steps = Array.from({ length: 5 }, () => {
+      state = backspace(state)
+      return [expressionText(state), displayText(state)]
+    })
+    expect(steps).toEqual([
+      ['8 ÷ 2 +', '2'],
+      ['8 ÷', '2'],
+      ['8 ÷', '8'],
+      ['', '8'],
+      ['', '8'],
+    ])
+  })
+
   test('backspace leaves a result alone', () => {
     expect(displayText(backspace(succeed(press('20+3='), 23)))).toBe('23')
   })
@@ -53,35 +68,55 @@ describe('typing', () => {
 describe('calculating', () => {
   test('equals requests the calculation and shows the answer', () => {
     let state = press('2+3=')
-    expect(state.pending).toEqual({
-      request: { operation: 'add', operands: [2, 3] },
-      next: null,
-    })
+    expect(state.pending).toEqual({ operands: [2, 3], operators: ['add'] })
     state = succeed(state, 5)
     expect(state.pending).toBeNull()
     expect(displayText(state)).toBe('5')
     expect(expressionText(state)).toBe('2 + 3 =')
   })
 
-  test('an operator after a full expression continues from its result', () => {
-    let state = succeed(press('2+3*'), 5)
-    expect(expressionText(state)).toBe('5 ×')
-    state = press('4=', state)
-    expect(state.pending?.request).toEqual({ operation: 'multiply', operands: [5, 4] })
+  test('the whole expression goes to the backend, which applies precedence', () => {
+    let state = press('2+3*4')
+    expect(state.pending).toBeNull()
+    expect(expressionText(state)).toBe('2 + 3 ×')
+    state = press('=', state)
+    expect(state.pending).toEqual({ operands: [2, 3, 4], operators: ['add', 'multiply'] })
+    expect(expressionText(succeed(state, 14))).toBe('2 + 3 × 4 =')
+  })
+
+  test('an operator after a result continues from it', () => {
+    const state = press('*4=', succeed(press('2+3='), 5))
+    expect(state.pending).toEqual({ operands: [5, 4], operators: ['multiply'] })
+  })
+
+  test('equals after a result repeats the last operation', () => {
+    let state = press('=', succeed(press('2+3*4='), 14))
+    expect(state.pending).toEqual({ operands: [14, 4], operators: ['multiply'] })
+    state = succeed(state, 56)
+    expect(expressionText(state)).toBe('14 × 4 =')
+    expect(press('=', state).pending).toEqual({ operands: [56, 4], operators: ['multiply'] })
+  })
+
+  test('typing, changing the sign or taking a root ends the repetition', () => {
+    const result = succeed(press('2+3='), 5)
+    expect(press('7=', result).pending).toBeNull()
+    expect(press('n=', result).pending).toBeNull()
+    expect(press('=', succeed(press('r', result), 2.236)).pending).toBeNull()
   })
 
   test('a result keeps full precision for the next calculation', () => {
-    const state = press('*3=', succeed(press('.1+.2='), 0.1 + 0.2))
-    expect(state.pending?.request.operands).toEqual([0.1 + 0.2, 3])
+    const state = press('*3=', succeed(press('1/3='), 1 / 3))
+    expect(state.pending?.operands).toEqual([1 / 3, 3])
   })
 
   test('choosing another operator replaces the first', () => {
-    expect(press('6+-*2=').pending?.request).toEqual({ operation: 'multiply', operands: [6, 2] })
+    expect(press('6+-*2=').pending).toEqual({ operands: [6, 2], operators: ['multiply'] })
+    expect(press('1+6+*2=').pending).toEqual({ operands: [1, 6, 2], operators: ['add', 'multiply'] })
   })
 
-  test('the right operand can be negative', () => {
+  test('an operand can be negative', () => {
     const state = press('5*n3=')
-    expect(state.pending?.request.operands).toEqual([5, -3])
+    expect(state.pending?.operands).toEqual([5, -3])
     expect(expressionText(succeed(state, -15))).toBe('5 × (−3) =')
   })
 
@@ -93,7 +128,7 @@ describe('calculating', () => {
 
   test('square root works on the right operand', () => {
     const state = press('=', succeed(press('9+16r'), 4))
-    expect(state.pending?.request).toEqual({ operation: 'add', operands: [9, 4] })
+    expect(state.pending).toEqual({ operands: [9, 4], operators: ['add'] })
   })
 
   test('typing after a result starts over', () => {
@@ -104,7 +139,7 @@ describe('calculating', () => {
 
   test('changing the sign of a result keeps it usable', () => {
     const state = press('n+1=', succeed(press('2+3='), 5))
-    expect(state.pending?.request.operands).toEqual([-5, 1])
+    expect(state.pending?.operands).toEqual([-5, 1])
   })
 
   test.each(['=', '5=', '5+='])('%s requests nothing', (keys) => {
@@ -124,14 +159,23 @@ describe('waiting and failing', () => {
     expect(succeed(state, 5)).toEqual(initialState)
   })
 
-  test('after an error the right operand can be corrected', () => {
+  test('after an error the last operand can be corrected', () => {
     let state = fail(press('8/0='), 'Cannot divide by zero')
     expect(state.error).toBe('Cannot divide by zero')
     expect(expressionText(state)).toBe('8 ÷')
 
     state = press('2=', state)
     expect(state.error).toBeNull()
-    expect(state.pending?.request).toEqual({ operation: 'divide', operands: [8, 2] })
+    expect(state.pending).toEqual({ operands: [8, 2], operators: ['divide'] })
+  })
+
+  test('after an error an earlier operand can be corrected with backspace', () => {
+    let state = fail(press('8/0+2='), 'Cannot divide by zero')
+    expect(expressionText(state)).toBe('8 ÷ 0 +')
+
+    state = backspace(backspace(state)) // removes 2, then +
+    state = press('4+2=', state)
+    expect(state.pending).toEqual({ operands: [8, 4, 2], operators: ['divide', 'add'] })
   })
 
   test('equals retries after an error', () => {

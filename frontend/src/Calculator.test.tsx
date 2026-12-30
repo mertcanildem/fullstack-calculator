@@ -36,8 +36,8 @@ test('calculates with clicks', async () => {
   await waitFor(() => expect(display()).toHaveTextContent('42'))
   expect(screen.getByText('6 × 7 =')).toBeInTheDocument()
   expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({
-    operation: 'multiply',
     operands: [6, 7],
+    operators: ['multiply'],
   })
 })
 

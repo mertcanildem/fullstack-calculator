@@ -19,7 +19,12 @@ type calculateRequest struct {
 	Operands []*float64 `json:"operands"`
 }
 
-type calculateResponse struct {
+type evaluateRequest struct {
+	Operands  []*float64 `json:"operands"`
+	Operators []string   `json:"operators"`
+}
+
+type resultResponse struct {
 	Result float64 `json:"result"`
 }
 
@@ -37,6 +42,7 @@ type errorBody struct {
 func NewHandler(staticDir string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/calculate", handleCalculate)
+	mux.HandleFunc("/api/v1/evaluate", handleEvaluate)
 	mux.HandleFunc("/api/v1/health", handleHealth)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
@@ -52,26 +58,49 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func handleCalculate(w http.ResponseWriter, r *http.Request) {
+	var req calculateRequest
+	if !readRequest(w, r, &req, `{"operation":"add","operands":[1,2]}`) {
+		return
+	}
+	respond(w, req.Operands, func(operands []float64) (float64, error) {
+		return calculator.Calculate(req.Operation, operands...)
+	})
+}
+
+func handleEvaluate(w http.ResponseWriter, r *http.Request) {
+	var req evaluateRequest
+	if !readRequest(w, r, &req, `{"operands":[2,3,4],"operators":["add","multiply"]}`) {
+		return
+	}
+	respond(w, req.Operands, func(operands []float64) (float64, error) {
+		return calculator.Evaluate(operands, req.Operators)
+	})
+}
+
+// readRequest decodes a POST body into dst. If it cannot, it writes the error
+// response and returns false.
+func readRequest(w http.ResponseWriter, r *http.Request, dst any, example string) bool {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "use POST")
-		return
+		return false
 	}
-
-	var req calculateRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := decodeJSON(w, r, dst); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body is too large")
-			return
+			return false
 		}
-		writeError(w, http.StatusBadRequest, "invalid_json",
-			`body must be a JSON object like {"operation":"add","operands":[1,2]}`)
-		return
+		writeError(w, http.StatusBadRequest, "invalid_json", "body must be a JSON object like "+example)
+		return false
 	}
+	return true
+}
 
-	operands := make([]float64, len(req.Operands))
-	for i, operand := range req.Operands {
+// respond checks the operands, runs the calculation and writes its outcome.
+func respond(w http.ResponseWriter, input []*float64, calculate func([]float64) (float64, error)) {
+	operands := make([]float64, len(input))
+	for i, operand := range input {
 		if operand == nil {
 			writeError(w, http.StatusBadRequest, "invalid_operands", "operands must be numbers, not null")
 			return
@@ -79,13 +108,13 @@ func handleCalculate(w http.ResponseWriter, r *http.Request) {
 		operands[i] = *operand
 	}
 
-	result, err := calculator.Calculate(req.Operation, operands...)
+	result, err := calculate(operands)
 	if err != nil {
 		status, code := classify(err)
 		writeError(w, status, code, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, calculateResponse{Result: result})
+	writeJSON(w, http.StatusOK, resultResponse{Result: result})
 }
 
 // decodeJSON reads exactly one JSON value and rejects unknown fields.

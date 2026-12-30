@@ -10,7 +10,7 @@ export function useCalculator() {
   useEffect(() => {
     if (!pending) return
     const controller = new AbortController()
-    calculate(pending.request, controller.signal).then(
+    calculate(pending, controller.signal).then(
       (result) => {
         if (!controller.signal.aborted) dispatch({ type: 'succeeded', result })
       },

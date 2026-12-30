@@ -81,6 +81,31 @@ func TestCalculateRejectsBadRequests(t *testing.T) {
 	}
 }
 
+func TestEvaluate(t *testing.T) {
+	tests := []struct {
+		name, method, body string
+		wantStatus         int
+		want               string
+	}{
+		{"follows precedence", "POST", `{"operands":[2,3,4],"operators":["add","multiply"]}`, 200, `{"result":14}`},
+		{"single operand", "POST", `{"operands":[2]}`, 200, `{"result":2}`},
+		{"wrong method", "GET", ``, 405, "method_not_allowed"},
+		{"malformed JSON", "POST", `[]`, 400, "invalid_json"},
+		{"null operand", "POST", `{"operands":[2,null],"operators":["add"]}`, 400, "invalid_operands"},
+		{"operand missing", "POST", `{"operands":[2],"operators":["add"]}`, 400, "invalid_operands"},
+		{"unknown operator", "POST", `{"operands":[2,3],"operators":["sqrt"]}`, 400, "unknown_operation"},
+		{"division by zero in the middle", "POST", `{"operands":[1,8,0,2],"operators":["add","divide","add"]}`, 422, "division_by_zero"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := send(t, NewHandler(""), tt.method, "/api/v1/evaluate", tt.body)
+			if rec.Code != tt.wantStatus || !strings.Contains(rec.Body.String(), tt.want) {
+				t.Errorf("got %d %s, want %d %s", rec.Code, rec.Body, tt.wantStatus, tt.want)
+			}
+		})
+	}
+}
+
 func TestClassifyUnexpectedError(t *testing.T) {
 	if status, code := classify(errors.New("boom")); status != 500 || code != "internal_error" {
 		t.Errorf("got %d %q", status, code)
