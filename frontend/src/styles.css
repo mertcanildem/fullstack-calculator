@@ -1,0 +1,178 @@
+:root {
+  --desk: #d9d6cd;
+  --body: #232323;
+  --screen: #c5cbb4;
+  --ink: #1d211a;
+  --ink-soft: #4a5142;
+  --alarm: #8c1c13;
+  --digit: #3a3937;
+  --function: #6a5444;
+  --operator: #75512f;
+  --clear: #a83a2a;
+  --equals: #f2b632;
+  --face: #f7f4ec;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--desk);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+#root {
+  width: 100%;
+  max-width: 360px;
+}
+
+.calculator {
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--body);
+  box-shadow: 0 24px 48px -20px rgb(40 34 20 / 0.55);
+}
+
+.screen {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--screen);
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fixed heights, so messages never move the keys. */
+.expression,
+.error {
+  margin: 0;
+  height: 20px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.expression {
+  color: var(--ink-soft);
+}
+
+.error {
+  color: var(--alarm);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.value {
+  display: block;
+  height: 52px;
+  overflow: hidden;
+  font-size: 42px;
+  line-height: 52px;
+  white-space: nowrap;
+}
+
+.value[data-long] {
+  font-size: 27px;
+}
+
+.screen[aria-busy='true'] .value {
+  opacity: 0.45;
+  transition: opacity 120ms 150ms; /* no flicker on fast answers */
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.key {
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 27px;
+  background: var(--digit);
+  color: var(--face);
+  font: inherit;
+  font-size: 21px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.key:nth-child(-n + 2) {
+  grid-column: span 2;
+  height: 44px;
+}
+
+.key:hover {
+  filter: brightness(1.12);
+}
+
+.key:active {
+  filter: brightness(0.85);
+}
+
+.key:focus-visible {
+  outline: 3px solid var(--face);
+  outline-offset: 2px;
+}
+
+.key-function {
+  background: var(--function);
+  font-size: 18px;
+}
+
+.key-operator {
+  background: var(--operator);
+  font-size: 25px;
+}
+
+.key-clear {
+  background: var(--clear);
+  font-size: 18px;
+}
+
+.key-equals {
+  background: var(--equals);
+  color: var(--ink);
+  font-size: 25px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Short screens, such as a phone on its side. */
+@media (max-height: 560px) {
+  body {
+    padding: 8px;
+  }
+
+  .calculator {
+    padding: 12px;
+  }
+
+  .keypad {
+    gap: 5px;
+    margin-top: 8px;
+  }
+
+  .key,
+  .key:nth-child(-n + 2) {
+    height: 30px;
+  }
+}
