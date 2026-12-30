@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,27 +19,40 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, os.Getenv); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+// run serves until ctx is cancelled or the server fails.
+func run(ctx context.Context, getenv func(string) string) error {
+	server := newServer(getenv)
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	slog.Info("listening", "addr", server.Addr)
+	return serve(ctx, server, listener)
+}
 
-	server := &http.Server{
-		Addr:         ":" + cmp.Or(os.Getenv("PORT"), "8080"),
-		Handler:      api.NewHandler(os.Getenv("STATIC_DIR")),
+func newServer(getenv func(string) string) *http.Server {
+	return &http.Server{
+		Addr:         ":" + cmp.Or(getenv("PORT"), "8080"),
+		Handler:      api.NewHandler(getenv("STATIC_DIR")),
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  time.Minute,
 	}
+}
 
+// serve lets requests in progress finish after ctx is cancelled.
+func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
 	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
-	slog.Info("listening", "addr", server.Addr)
+	go func() { failed <- server.Serve(listener) }()
 
 	select {
 	case err := <-failed:
