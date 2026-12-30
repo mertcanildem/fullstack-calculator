@@ -24,6 +24,7 @@ func TestCalculateReturnsResult(t *testing.T) {
 	}{
 		{"two operands", `{"operation":"add","operands":[2,3]}`, `{"result":5}`},
 		{"one operand", `{"operation":"sqrt","operands":[2.25]}`, `{"result":1.5}`},
+		{"no binary noise", `{"operation":"add","operands":[0.1,0.2]}`, `{"result":0.3}`},
 		{"zero is a valid operand", `{"operation":"multiply","operands":[0,7]}`, `{"result":0}`},
 	}
 	for _, tt := range tests {

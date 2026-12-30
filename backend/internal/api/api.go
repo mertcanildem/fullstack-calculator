@@ -11,7 +11,9 @@ import (
 	"calculator/internal/calculator"
 )
 
-const maxBodyBytes = 4 << 10
+// maxBodyBytes leaves room for about 40 operands. It also bounds the cost of a
+// request, because exact arithmetic gets slower as an expression gets longer.
+const maxBodyBytes = 1 << 10
 
 type calculateRequest struct {
 	Operation string `json:"operation"`

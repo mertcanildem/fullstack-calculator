@@ -89,7 +89,7 @@ Errors always have a stable `code` for programs and a `message` for people.
 | 400 | `invalid_json`, `invalid_operands`, `unknown_operation` | The request is malformed |
 | 404 | `not_found` | No such endpoint |
 | 405 | `method_not_allowed` | Use `POST` |
-| 413 | `body_too_large` | The body is over 4 KB |
+| 413 | `body_too_large` | The body is over 1 KB |
 | 422 | `division_by_zero`, `negative_root`, `undefined_result`, `overflow` | The request is valid but has no answer |
 
 ### `POST /api/v1/evaluate`
@@ -141,6 +141,7 @@ frontend/src/
 - **400 and 422 are separate.** A malformed request is a bug in the client. Dividing by zero is a valid request with no answer, and the user should see why.
 - **The backend owns the math rules.** The frontend does not check for division by zero itself. It shows the message from the API, so the rule exists once. The keypad prevents malformed numbers, such as two decimal points or more than 12 digits.
 - **Pure state machine in the frontend.** The reducer describes the request it needs, and one hook sends it. This makes the key-press rules testable without rendering or mocking. Clear aborts a running request, so a late answer cannot overwrite the display.
+- **Decimal results without a decimal library.** The backend reads every number as an exact fraction (`math/big.Rat`) and rounds once, at the end. So `0.1 + 0.2` is `0.3` and `1 / 3 * 3` is `1`. Rounding results to a fixed number of digits would be shorter, but it leaves noise in `10 - 9.99` and cuts digits from very large numbers. The trade-off is speed: fractions are slower than floats and grow with the expression, which is one reason for the 1 KB limit on requests.
 - **Standard library only in the backend.** Go's `net/http` covers a few endpoints without a framework.
 - **One origin.** The Go server serves the frontend in Docker and Vite proxies in development, so no CORS setup is needed.
 
@@ -152,7 +153,8 @@ frontend/src/
 - The square root key applies to the number on the display.
 - Pressing equals again repeats the last operation: `2 + 3 =` gives 5, then 8, then 11.
 - `0 ^ 0` is 1, following Go's `math.Pow`.
-- Numbers are 64-bit floats. The API returns the raw result (`0.1 + 0.2` gives `0.30000000000000004`), and the display rounds to 12 significant digits. Exact decimal arithmetic, for example for money, would need a decimal type and numbers sent as strings.
+- Requests and results are 64-bit floats with 15 to 17 significant digits. `1 / 3` returns `0.3333333333333333`, and multiplying that by 3 in a second request returns `0.9999999999999999`. The display rounds to 12 significant digits and shows 1.
+- Square roots, fractional powers and very long powers use floating point, so their last digits can be off.
 - There is no authentication or rate limiting.
 
 ## AI usage

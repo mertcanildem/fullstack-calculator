@@ -1,6 +1,6 @@
 /**
- * Formats a number for the display. Twelve significant digits hide binary
- * floating-point noise (0.1 + 0.2) and always fit on screen.
+ * Formats a number for the display. Twelve significant digits always fit on
+ * screen and hide the cut-off when 1 / 3 is multiplied by 3 in a later step.
  */
 export function formatNumber(value: number): string {
   const rounded = Number(value.toPrecision(12))

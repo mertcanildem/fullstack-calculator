@@ -121,6 +121,7 @@ func TestEvaluateErrors(t *testing.T) {
 		{"division by zero in the middle", []float64{1, 8, 0, 2}, []string{"add", "divide", "add"}, ErrDivisionByZero},
 		{"division by zero at the end", []float64{1, 8, 0}, []string{"add", "divide"}, ErrDivisionByZero},
 		{"overflow", []float64{math.MaxFloat64, 10}, []string{"multiply"}, ErrOverflow},
+		{"overflow in a power", []float64{10, 999}, []string{"power"}, ErrOverflow},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,5 +139,53 @@ func TestEvaluateLeavesItsInputAlone(t *testing.T) {
 	}
 	if operands[0] != 2 || operands[1] != 3 || operands[2] != 4 {
 		t.Errorf("operands changed to %v", operands)
+	}
+}
+
+// These compare exactly, because the last digits are the point.
+func TestResultsHaveNoBinaryNoise(t *testing.T) {
+	tests := []struct {
+		name      string
+		operands  []float64
+		operators []string
+		want      float64
+	}{
+		{"0.1 + 0.2", []float64{0.1, 0.2}, []string{"add"}, 0.3},
+		{"10 - 9.99", []float64{10, 9.99}, []string{"subtract"}, 0.01},
+		{"1.1 * 1.1", []float64{1.1, 1.1}, []string{"multiply"}, 1.21},
+		{"4.35 * 100", []float64{4.35, 100}, []string{"multiply"}, 435},
+		{"0.3 / 0.1", []float64{0.3, 0.1}, []string{"divide"}, 3},
+		{"7% of 1.1", []float64{7, 1.1}, []string{"percentage"}, 0.077},
+		{"1.1 ^ 2", []float64{1.1, 2}, []string{"power"}, 1.21},
+		{"0.1 + 0.2 - 0.3", []float64{0.1, 0.2, 0.3}, []string{"add", "subtract"}, 0},
+
+		{"1 / 3", []float64{1, 3}, []string{"divide"}, 0.3333333333333333},
+		{"2 / 3", []float64{2, 3}, []string{"divide"}, 0.6666666666666666},
+		{"1 / 3 * 3", []float64{1, 3, 3}, []string{"divide", "multiply"}, 1},
+
+		{"largest number", []float64{math.MaxFloat64, 1}, []string{"multiply"}, math.MaxFloat64},
+		{"smallest number", []float64{math.SmallestNonzeroFloat64, 1}, []string{"multiply"}, math.SmallestNonzeroFloat64},
+		{"largest exact integer", []float64{1 << 53, 1}, []string{"subtract"}, 1<<53 - 1},
+		{"small stays small", []float64{1e-300, 2e-300}, []string{"add"}, 3e-300},
+		{"too small becomes zero", []float64{1e-200, 1e-200}, []string{"multiply"}, 0},
+		{"large only on the way", []float64{1e308, 10, 100}, []string{"multiply", "divide"}, 1e307},
+		{"large power", []float64{3, 33}, []string{"power"}, 5559060566555523},
+		{"large power with a fraction", []float64{1234567890123456.5, 1}, []string{"power"}, 1234567890123456.5},
+		{"negative base and exponent", []float64{-0.5, -3}, []string{"power"}, -8},
+		{"even power of a negative", []float64{-1.1, 2}, []string{"power"}, 1.21},
+		{"fractional power", []float64{0.09, 0.5}, []string{"power"}, 0.3},
+		{"very long power", []float64{-1, 1e15}, []string{"power"}, 1},
+		{"small power", []float64{10, -300}, []string{"power"}, 1e-300},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Evaluate(tt.operands, tt.operators)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
